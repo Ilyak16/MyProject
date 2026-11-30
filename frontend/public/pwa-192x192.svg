@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#4f46e5" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-opacity="0.3" />
+    </filter>
+  </defs>
+
+  <!-- Background rounded card -->
+  <rect width="192" height="192" rx="42" fill="url(#bgGrad)" />
+
+  <!-- Graduation Cap / LMS Platform Symbol -->
+  <g filter="url(#shadow)" transform="translate(24, 28)">
+    <!-- Top Cap Diamond -->
+    <path
+      d="M72 14L136 48L72 82L8 48L72 14Z"
+      fill="#ffffff"
+    />
+    <!-- Lower Cap Base -->
+    <path
+      d="M32 60V96C32 118 72 126 72 126C72 126 112 118 112 96V60L72 82L32 60Z"
+      fill="#ffffff"
+      fill-opacity="0.9"
+    />
+    <!-- Tassel Cord and Knot -->
+    <path
+      d="M124 54V102C124 106 128 110 132 110C136 110 140 106 140 102V54"
+      stroke="#fbbf24"
+      stroke-width="5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="132" cy="114" r="5" fill="#f59e0b" />
+  </g>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGradMask" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#4f46e5" />
+    </linearGradient>
+    <filter id="shadowMask" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-opacity="0.35" />
+    </filter>
+  </defs>
+
+  <!-- Full Bleed Square for Maskable Safe Zone -->
+  <rect width="512" height="512" fill="url(#bgGradMask)" />
+
+  <!-- Center Graphic in 80% Safe Zone -->
+  <g filter="url(#shadowMask)" transform="translate(106, 120) scale(0.78)">
+    <path
+      d="M192 36L364 128L192 220L20 128L192 36Z"
+      fill="#ffffff"
+    />
+    <path
+      d="M84 160V256C84 314 192 336 192 336C192 336 300 314 300 256V160L192 220L84 160Z"
+      fill="#ffffff"
+      fill-opacity="0.9"
+    />
+    <path
+      d="M332 144V272C332 284 342 294 352 294C362 294 372 284 372 272V144"
+      stroke="#fbbf24"
+      stroke-width="12"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="352" cy="306" r="14" fill="#f59e0b" />
+  </g>
+</svg>
