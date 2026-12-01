@@ -1,0 +1,95 @@
+name: CI & Deploy to VDS
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Verify (Typecheck & Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ vars.NODE_VERSION || secrets.NODE_VERSION || '24' }}
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: Verify Backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Verify Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  deploy:
+    name: Deploy to VDS
+    needs: verify
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref_name == (vars.DEPLOY_BRANCH || 'main'))
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          PROJECT_PATH: ${{ secrets.PROJECT_PATH }}
+          DEPLOY_BRANCH: ${{ vars.DEPLOY_BRANCH || secrets.DEPLOY_BRANCH || 'main' }}
+          NODE_VERSION: ${{ vars.NODE_VERSION || secrets.NODE_VERSION || '24' }}
+          PM2_API_NAME: ${{ secrets.PM2_API_NAME }}
+          PM2_WEB_NAME: ${{ secrets.PM2_WEB_NAME }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script_stop: true
+          envs: PROJECT_PATH,DEPLOY_BRANCH,NODE_VERSION,PM2_API_NAME,PM2_WEB_NAME,HEALTHCHECK_URL
+          script: |
+            set -euo pipefail
+
+            : "${PROJECT_PATH:?Secret PROJECT_PATH is required}"
+            : "${PM2_API_NAME:?Secret PM2_API_NAME is required}"
+            : "${PM2_WEB_NAME:?Secret PM2_WEB_NAME is required}"
+            DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
+
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+            nvm use "${NODE_VERSION:-24}" >/dev/null 2>&1 || true
+
+            cd "$PROJECT_PATH"
+
+            git fetch origin "$DEPLOY_BRANCH"
+            git reset --hard "origin/$DEPLOY_BRANCH"
+
+            cd "$PROJECT_PATH/backend"
+            npm ci --include=dev
+            npm run typecheck
+            npm run build
+
+            cd "$PROJECT_PATH/frontend"
+            npm ci --include=dev
+            npm run build
+
+            pm2 restart "$PM2_API_NAME" --update-env
+            pm2 restart "$PM2_WEB_NAME" --update-env
+            pm2 save
+
+            if [ -n "${HEALTHCHECK_URL:-}" ]; then
+              sleep 2
+              curl -fsS --max-time 10 "$HEALTHCHECK_URL" >/dev/null
+              echo "Healthcheck passed!"
+            fi
