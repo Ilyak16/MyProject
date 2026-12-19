@@ -7,14 +7,17 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { coursesService } from '@/api/courses.service';
-import type { ICourseMemberWithDetails, IInviteResult } from '@/types';
+import { useCoursesStore } from './courses';
+import type { ICourseMemberWithDetails, IInviteResult, IUserSafe } from '@/types';
 
-// Демонстрационные данные участников для курсов
-const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
-  1: [
+const STORAGE_KEY_PREFIX = 'lms_course_members_';
+
+// Демонстрационные данные участников для демо-курсов (отрицательные ID не пересекаются с БД)
+export const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
+  [-1]: [
     {
       id: 1,
-      course_id: 1,
+      course_id: -1,
       student_id: 11,
       status: 'joined',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 12).toISOString(),
@@ -24,7 +27,7 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
     },
     {
       id: 2,
-      course_id: 1,
+      course_id: -1,
       student_id: 12,
       status: 'joined',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 10).toISOString(),
@@ -34,7 +37,7 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
     },
     {
       id: 3,
-      course_id: 1,
+      course_id: -1,
       student_id: 13,
       status: 'joined',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 8).toISOString(),
@@ -44,7 +47,7 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
     },
     {
       id: 4,
-      course_id: 1,
+      course_id: -1,
       student_id: 14,
       status: 'joined',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString(),
@@ -54,7 +57,7 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
     },
     {
       id: 5,
-      course_id: 1,
+      course_id: -1,
       student_id: 15,
       status: 'joined',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString(),
@@ -64,7 +67,7 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
     },
     {
       id: 6,
-      course_id: 1,
+      course_id: -1,
       student_id: 16,
       status: 'invited',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(),
@@ -74,7 +77,7 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
     },
     {
       id: 7,
-      course_id: 1,
+      course_id: -1,
       student_id: 17,
       status: 'invited',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
@@ -83,10 +86,10 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
       current_role: 'student',
     },
   ],
-  2: [
+  [-2]: [
     {
       id: 21,
-      course_id: 2,
+      course_id: -2,
       student_id: 11,
       status: 'joined',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString(),
@@ -96,7 +99,7 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
     },
     {
       id: 22,
-      course_id: 2,
+      course_id: -2,
       student_id: 14,
       status: 'joined',
       joined_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 11).toISOString(),
@@ -107,6 +110,82 @@ const DEMO_COURSE_MEMBERS: Record<number, ICourseMemberWithDetails[]> = {
   ],
 };
 
+export function hasStoredMembersCache(courseId: number): boolean {
+  try {
+    return localStorage.getItem(`${STORAGE_KEY_PREFIX}${courseId}`) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function getDemoJoinedMembersCount(courseId: number): number {
+  return (DEMO_COURSE_MEMBERS[courseId] || []).filter((m) => m.status === 'joined').length;
+}
+
+export function getStoredJoinedMembersCount(courseId: number): number {
+  try {
+    const stored = localStorage.getItem(`${STORAGE_KEY_PREFIX}${courseId}`);
+    if (stored !== null) {
+      const parsed = JSON.parse(stored) as ICourseMemberWithDetails[];
+      if (Array.isArray(parsed)) {
+        return parsed.filter((m) => m.status === 'joined').length;
+      }
+    }
+  } catch {
+    // fallback к демо-данным
+  }
+  return getDemoJoinedMembersCount(courseId);
+}
+
+export function addJoinedMemberToStorage(courseId: number, user: IUserSafe | null): number {
+  let list: ICourseMemberWithDetails[] = [];
+  try {
+    const stored = localStorage.getItem(`${STORAGE_KEY_PREFIX}${courseId}`);
+    if (stored !== null) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) {
+        list = parsed;
+      }
+    } else {
+      list = [...(DEMO_COURSE_MEMBERS[courseId] || [])];
+    }
+  } catch {
+    list = [...(DEMO_COURSE_MEMBERS[courseId] || [])];
+  }
+
+  if (user) {
+    const existingIdx = list.findIndex(
+      (m) => m.student_id === user.id || m.email.toLowerCase() === user.email.toLowerCase()
+    );
+    if (existingIdx !== -1) {
+      list[existingIdx] = {
+        ...list[existingIdx],
+        status: 'joined',
+        joined_at: new Date().toISOString(),
+      };
+    } else {
+      list.unshift({
+        id: Date.now(),
+        course_id: courseId,
+        student_id: user.id,
+        status: 'joined',
+        joined_at: new Date().toISOString(),
+        name: user.name,
+        email: user.email,
+        current_role: user.current_role,
+      });
+    }
+  }
+
+  try {
+    localStorage.setItem(`${STORAGE_KEY_PREFIX}${courseId}`, JSON.stringify(list));
+  } catch (e) {
+    console.warn('Failed to persist joined member to cache:', e);
+  }
+
+  return list.filter((m) => m.status === 'joined').length;
+}
+
 export const useCourseMembersStore = defineStore('courseMembers', () => {
   // ======= State =======
   const members = ref<ICourseMemberWithDetails[]>([]);
@@ -115,8 +194,6 @@ export const useCourseMembersStore = defineStore('courseMembers', () => {
   const currentCourseId = ref<number | null>(null);
   const isInviteModalOpen = ref(false);
   const isServerOffline = ref(false);
-
-  const STORAGE_KEY_PREFIX = 'lms_course_members_';
 
   function _loadFromStorage(courseId: number): ICourseMemberWithDetails[] {
     try {
@@ -160,17 +237,15 @@ export const useCourseMembersStore = defineStore('courseMembers', () => {
       const serverMembers = await coursesService.getCourseMembers(courseId);
       isServerOffline.value = false;
 
-      if (serverMembers && Array.isArray(serverMembers) && serverMembers.length > 0) {
-        members.value = serverMembers;
-        _saveToStorage(courseId, serverMembers);
-      } else {
-        const cached = _loadFromStorage(courseId);
-        members.value = cached;
-      }
+      const list = Array.isArray(serverMembers) ? serverMembers : [];
+      members.value = list;
+      _saveToStorage(courseId, list);
+      useCoursesStore().updateCourseStudentsCount(courseId, joinedCount.value);
     } catch (err: any) {
       console.info('Backend unreachable, using offline cached members:', err.message);
       isServerOffline.value = true;
       members.value = _loadFromStorage(courseId);
+      useCoursesStore().updateCourseStudentsCount(courseId, joinedCount.value);
     } finally {
       loading.value = false;
     }
@@ -206,7 +281,11 @@ export const useCourseMembersStore = defineStore('courseMembers', () => {
         inviteResult = await coursesService.inviteStudent(courseId, email);
         isServerOffline.value = false;
       } catch (serverErr: any) {
-        console.warn('Server error on invite, adding locally:', serverErr.message);
+        // Если сервер ответил HTTP-ошибкой (400/403/404/409/500), пробрасываем её в UI, а не фейкуем локально
+        if (serverErr?.status) {
+          throw serverErr;
+        }
+        console.warn('Network unreachable on invite, adding locally:', serverErr.message);
         isServerOffline.value = true;
 
         const defaultName = email.split('@')[0];
@@ -257,6 +336,7 @@ export const useCourseMembersStore = defineStore('courseMembers', () => {
     } finally {
       members.value = members.value.filter((m) => m.student_id !== studentId);
       _saveToStorage(courseId, members.value);
+      useCoursesStore().updateCourseStudentsCount(courseId, joinedCount.value);
     }
   }
 
@@ -266,6 +346,12 @@ export const useCourseMembersStore = defineStore('courseMembers', () => {
 
   function closeInviteModal() {
     isInviteModalOpen.value = false;
+  }
+
+  function resetMembers() {
+    members.value = [];
+    currentCourseId.value = null;
+    error.value = null;
   }
 
   return {
@@ -286,6 +372,7 @@ export const useCourseMembersStore = defineStore('courseMembers', () => {
     fetchMembers,
     inviteStudent,
     removeMember,
+    resetMembers,
     openInviteModal,
     closeInviteModal,
   };

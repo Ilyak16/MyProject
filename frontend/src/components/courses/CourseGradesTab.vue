@@ -277,7 +277,7 @@ async function loadGradebook() {
   try {
     try {
       const data = await gradebookService.getGradebook(props.course.id);
-      if (data && data.students && data.students.length > 0) {
+      if (data) {
         gradebook.value = data;
         saveGradebookLocal(data);
       } else {
@@ -296,16 +296,35 @@ function loadLocalOrDefaultGradebook(): IGradebookResponse {
     const raw = localStorage.getItem(STORAGE_KEY.value);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.students) && parsed.students.length > 0) {
+      if (parsed && Array.isArray(parsed.students)) {
         return parsed;
       }
     }
   } catch (e) {
     console.warn('Failed to parse cached gradebook:', e);
   }
-  const def = getDemoGradebook();
-  saveGradebookLocal(def);
-  return def;
+  if (props.course.id < 0) {
+    const def = getDemoGradebook();
+    saveGradebookLocal(def);
+    return def;
+  }
+  return {
+    course: {
+      id: props.course.id,
+      title: props.course.title,
+      subject: props.course.subject,
+      teacher_id: props.course.teacher_id,
+    },
+    assignments: [],
+    students: [],
+    summary: {
+      total_students: 0,
+      total_assignments: 0,
+      max_course_score: 0,
+      average_score: 0,
+      average_percentage: 0,
+    },
+  };
 }
 
 function saveGradebookLocal(data: IGradebookResponse) {

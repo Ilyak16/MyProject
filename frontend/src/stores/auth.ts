@@ -6,6 +6,12 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { authService } from '@/api/auth.service';
+import { clearUserLmsCaches } from '@/utils/cache';
+import { useCoursesStore } from './courses';
+import { useMaterialsStore } from './materials';
+import { useAssignmentsStore } from './assignments';
+import { useCourseMembersStore } from './courseMembers';
+import { useInvitationsStore } from './invitations';
 import type { IUserSafe, UserRole } from '@/types';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -53,6 +59,15 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('auth_user');
   }
 
+  function _resetUserScopedStores() {
+    clearUserLmsCaches();
+    useCoursesStore().resetCourses();
+    useMaterialsStore().resetMaterials();
+    useAssignmentsStore().resetAssignments();
+    useCourseMembersStore().resetMembers();
+    useInvitationsStore().resetInvitations();
+  }
+
   // ======= Actions =======
 
   /**
@@ -61,9 +76,13 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(email: string, password: string, name?: string) {
     loading.value = true;
     error.value = null;
+    const prevUserId = user.value?.id;
 
     try {
       const result = await authService.login(email, password, name);
+      if (prevUserId && prevUserId !== result.user.id) {
+        _resetUserScopedStores();
+      }
       token.value = result.token;
       user.value = result.user;
       needsRoleSelection.value = result.needsRoleSelection;
@@ -86,6 +105,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     try {
       const result = await authService.selectRole(role);
+      _resetUserScopedStores();
       token.value = result.token;
       user.value = result.user;
       needsRoleSelection.value = false;
@@ -108,6 +128,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     try {
       const result = await authService.switchRole(password, targetRole);
+      _resetUserScopedStores();
       token.value = result.token;
       user.value = result.user;
       _saveToStorage(result.token, result.user);
@@ -153,6 +174,7 @@ export const useAuthStore = defineStore('auth', () => {
     needsRoleSelection.value = false;
     error.value = null;
     _clearStorage();
+    _resetUserScopedStores();
   }
 
   /**

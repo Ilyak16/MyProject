@@ -105,11 +105,11 @@ function _saveSubmissionCache(aId: number, sub: ISubmissionDetails | null) {
   }
 }
 
-// Демо-задания для оффлайн/тестового режима
+// Демо-задания для оффлайн/тестового режима (отрицательные ID исключают пересечение с БД)
 const DEMO_ASSIGNMENTS: Record<number, IAssignmentWithDetails> = {
-  201: {
-    id: 201,
-    course_id: 1,
+  [-201]: {
+    id: -201,
+    course_id: -1,
     title: 'Практическая работа №1: Компоненты и реактивность в Vue 3',
     description:
       'Разработать компонентную структуру приложения с использованием Composition API, синтаксиса `<script setup lang="ts">` и строгой типизации TypeScript.\n\nТребования к выполнению:\n1. Реализовать передачу данных через defineProps и событий через defineEmits.\n2. Настроить валидацию входящих параметров.\n3. Оформить код в соответствии с Google Style Guide.\n4. Загрузить исходные файлы или прикрепить ссылку на репозиторий GitHub.',
@@ -135,9 +135,9 @@ const DEMO_ASSIGNMENTS: Record<number, IAssignmentWithDetails> = {
     ],
     my_submission: null,
   },
-  202: {
-    id: 202,
-    course_id: 1,
+  [-202]: {
+    id: -202,
+    course_id: -1,
     title: 'Лабораторная работа №2: Управление состоянием с помощью Pinia',
     description:
       'Спроектировать глобальное хранилище состояния для интернет-каталога или учебной платформы. Реализовать State, Getters и Actions для асинхронных операций с API.',
@@ -180,10 +180,9 @@ async function loadAssignmentData() {
     } catch {
       // Оффлайн фоллбек
       assignment.value = DEMO_ASSIGNMENTS[id] || null;
-      if (!assignment.value) {
-        // Проверяем кэш заданий курса
-        const cId = courseId.value || 1;
-        const stored = localStorage.getItem(`lms_course_assignments_${cId}`);
+      if (!assignment.value && courseId.value) {
+        // Проверяем кэш заданий именно текущего курса
+        const stored = localStorage.getItem(`lms_course_assignments_${courseId.value}`);
         if (stored) {
           const list: IAssignmentWithDetails[] = JSON.parse(stored);
           assignment.value = list.find((a) => a.id === id) || null;

@@ -64,7 +64,7 @@ export const coursesService = {
    */
   async joinByCode(joinCode: string): Promise<ICourseWithDetails> {
     const { data } = await api.post<ApiResponse<ICourseWithDetails>>('/courses/join-by-code', {
-      joinCode: joinCode.trim(),
+      code: joinCode.trim(),
     });
     return data.data!;
   },

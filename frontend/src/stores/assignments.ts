@@ -9,12 +9,12 @@ import { ref, computed } from 'vue';
 import { assignmentsService } from '@/api/assignments.service';
 import type { IAssignmentWithDetails, ICreateAssignmentDto } from '@/types';
 
-// Демонстрационные учебные задания для курсов
+// Демонстрационные учебные задания для демо-курсов (отрицательные ID не пересекаются с БД)
 const DEMO_COURSE_ASSIGNMENTS: Record<number, IAssignmentWithDetails[]> = {
-  1: [
+  [-1]: [
     {
-      id: 201,
-      course_id: 1,
+      id: -201,
+      course_id: -1,
       title: 'Практическая работа №1: Компоненты и реактивность в Vue 3',
       description:
         'Разработать компонентную структуру приложения с использованием Composition API, синтаксиса `<script setup lang="ts">` и строгой типизации TypeScript.\n\nТребования:\n1. Реализовать передачу данных через defineProps и событий через defineEmits.\n2. Настроить валидацию входящих параметров.\n3. Оформить код в соответствии с Google Style Guide.',
@@ -34,8 +34,8 @@ const DEMO_COURSE_ASSIGNMENTS: Record<number, IAssignmentWithDetails[]> = {
       my_submission: null,
     },
     {
-      id: 202,
-      course_id: 1,
+      id: -202,
+      course_id: -1,
       title: 'Лабораторная работа №2: Управление состоянием с помощью Pinia',
       description:
         'Спроектировать глобальное хранилище состояния для интернет-каталога или учебной платформы. Реализовать State, Getters и Actions для асинхронных операций с API.',
@@ -55,8 +55,8 @@ const DEMO_COURSE_ASSIGNMENTS: Record<number, IAssignmentWithDetails[]> = {
       my_submission: null,
     },
     {
-      id: 203,
-      course_id: 1,
+      id: -203,
+      course_id: -1,
       title: 'Итоговый курсовой проект: Разработка PWA приложения',
       description:
         'Разработка прогрессивного веб-приложения (PWA) с поддержкой Desktop и Mobile режимов, Service Worker, манифестом и оффлайн-кэшированием данных.',
@@ -68,10 +68,10 @@ const DEMO_COURSE_ASSIGNMENTS: Record<number, IAssignmentWithDetails[]> = {
       my_submission: null,
     },
   ],
-  2: [
+  [-2]: [
     {
-      id: 204,
-      course_id: 2,
+      id: -204,
+      course_id: -2,
       title: 'Практикум: Сложные JOIN-запросы и агрегации',
       description: 'Составить и оптимизировать аналитические запросы к базе данных.',
       max_score: 100,
@@ -134,13 +134,9 @@ export const useAssignmentsStore = defineStore('assignments', () => {
       const serverAssignments = await assignmentsService.getCourseAssignments(courseId);
       isServerOffline.value = false;
 
-      if (serverAssignments && Array.isArray(serverAssignments) && serverAssignments.length > 0) {
-        assignments.value = serverAssignments;
-        _saveToStorage(courseId, serverAssignments);
-      } else {
-        const cached = _loadFromStorage(courseId);
-        assignments.value = cached;
-      }
+      const list = Array.isArray(serverAssignments) ? serverAssignments : [];
+      assignments.value = list;
+      _saveToStorage(courseId, list);
     } catch (err: any) {
       console.info('Backend unreachable, using offline cached assignments:', err.message);
       isServerOffline.value = true;
@@ -267,6 +263,12 @@ export const useAssignmentsStore = defineStore('assignments', () => {
     isCreateModalOpen.value = false;
   }
 
+  function resetAssignments() {
+    assignments.value = [];
+    currentCourseId.value = null;
+    error.value = null;
+  }
+
   return {
     // State
     assignments,
@@ -282,6 +284,7 @@ export const useAssignmentsStore = defineStore('assignments', () => {
     fetchAssignments,
     createAssignment,
     deleteAssignment,
+    resetAssignments,
     openCreateModal,
     closeCreateModal,
   };

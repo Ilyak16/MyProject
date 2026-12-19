@@ -539,8 +539,8 @@ export class CoursesController {
    */
   public static async joinByCode(req: Request, res: Response): Promise<void> {
     const student = req.user!;
-    const body = req.body as IJoinByCodeDto;
-    const rawCode = body.code || body.join_code;
+    const body = req.body as IJoinByCodeDto & { joinCode?: string };
+    const rawCode = body.code || body.join_code || body.joinCode;
 
     if (!rawCode || typeof rawCode !== 'string' || !rawCode.trim()) {
       throw new AppError('Укажите уникальный код курса для присоединения', 400);
@@ -596,7 +596,7 @@ export class CoursesController {
         message: 'Вы успешно присоединились к курсу по приглашению',
         data: {
           ...course,
-          students_count: (course.students_count || 0) + 1,
+          students_count: Number(course.students_count || 0) + 1,
           member_status: 'joined',
         },
       };
@@ -616,7 +616,7 @@ export class CoursesController {
       message: 'Вы успешно присоединились к курсу',
       data: {
         ...course,
-        students_count: (course.students_count || 0) + 1,
+        students_count: Number(course.students_count || 0) + 1,
         member_status: 'joined',
       },
     };

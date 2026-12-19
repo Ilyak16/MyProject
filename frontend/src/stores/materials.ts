@@ -9,12 +9,12 @@ import { materialsService } from '@/api/materials.service';
 import { useAuthStore } from './auth';
 import type { ICreateMaterialAttachmentDto, IMaterialWithDetails } from '@/types';
 
-// Демонстрационные материалы для курсов
+// Демонстрационные материалы для демо-курса (отрицательный ID исключает коллизию с БД)
 const DEMO_COURSE_MATERIALS: Record<number, IMaterialWithDetails[]> = {
-  1: [
+  [-1]: [
     {
-      id: 101,
-      course_id: 1,
+      id: -101,
+      course_id: -1,
       author_id: 1,
       author_name: 'Иванов А. С.',
       author_email: 'ivanov@edu.local',
@@ -41,8 +41,8 @@ const DEMO_COURSE_MATERIALS: Record<number, IMaterialWithDetails[]> = {
       ],
     },
     {
-      id: 102,
-      course_id: 1,
+      id: -102,
+      course_id: -1,
       author_id: 1,
       author_name: 'Иванов А. С.',
       author_email: 'ivanov@edu.local',
@@ -122,13 +122,9 @@ export const useMaterialsStore = defineStore('materials', () => {
       const data = await materialsService.getCourseMaterials(courseId);
       isServerOffline.value = false;
 
-      if (data && Array.isArray(data) && data.length > 0) {
-        materials.value = data;
-        _saveToStorage(courseId, data);
-      } else {
-        const cached = _loadFromStorage(courseId);
-        materials.value = cached;
-      }
+      const list = Array.isArray(data) ? data : [];
+      materials.value = list;
+      _saveToStorage(courseId, list);
     } catch (err: any) {
       console.info('Backend unreachable, using offline cached materials:', err.message);
       isServerOffline.value = true;
@@ -241,6 +237,12 @@ export const useMaterialsStore = defineStore('materials', () => {
     }
   }
 
+  function resetMaterials() {
+    materials.value = [];
+    currentCourseId.value = null;
+    error.value = null;
+  }
+
   return {
     // State
     materials,
@@ -255,5 +257,6 @@ export const useMaterialsStore = defineStore('materials', () => {
     fetchMaterials,
     createMaterial,
     deleteMaterial,
+    resetMaterials,
   };
 });

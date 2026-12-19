@@ -103,11 +103,9 @@ async function loadComments() {
   try {
     try {
       const serverComments = await commentsService.getAssignmentComments(props.assignmentId);
-      if (serverComments && serverComments.length > 0) {
-        comments.value = serverComments;
-      } else {
-        comments.value = loadLocalOrDefaultComments();
-      }
+      const list = Array.isArray(serverComments) ? serverComments : [];
+      comments.value = list;
+      saveCommentsLocal(list);
     } catch {
       comments.value = loadLocalOrDefaultComments();
     }
@@ -126,9 +124,12 @@ function loadLocalOrDefaultComments(): ICommentWithAuthor[] {
   } catch (e) {
     console.warn('Failed to parse cached comments:', e);
   }
-  const def = getDemoComments(props.assignmentId);
-  saveCommentsLocal(def);
-  return def;
+  if (props.assignmentId < 0) {
+    const def = getDemoComments(props.assignmentId);
+    saveCommentsLocal(def);
+    return def;
+  }
+  return [];
 }
 
 function saveCommentsLocal(data: ICommentWithAuthor[]) {

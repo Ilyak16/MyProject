@@ -8,7 +8,7 @@
    - Возможность исключения учащегося / отзыва приглашения
    ================================================================ */
 
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useCourseMembersStore } from '@/stores/courseMembers';
 import type { ICourseWithDetails, ICourseMemberWithDetails, IInviteResult } from '@/types';
 import InviteStudentModal from '@/components/modals/InviteStudentModal.vue';
@@ -34,6 +34,15 @@ const isDeleting = ref(false);
 onMounted(() => {
   membersStore.fetchMembers(props.course.id);
 });
+
+watch(
+  () => props.course.id,
+  (newId) => {
+    if (newId) {
+      membersStore.fetchMembers(newId);
+    }
+  }
+);
 
 // Инициалы для аватарок
 function getInitials(name?: string, email?: string): string {

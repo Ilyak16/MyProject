@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useCoursesStore } from '@/stores/courses';
 import { useMaterialsStore } from '@/stores/materials';
 import { useAssignmentsStore } from '@/stores/assignments';
+import { useCourseMembersStore } from '@/stores/courseMembers';
 import { coursesService } from '@/api/courses.service';
 import type { ICourseWithDetails } from '@/types';
 
@@ -33,6 +34,7 @@ const authStore = useAuthStore();
 const coursesStore = useCoursesStore();
 const materialsStore = useMaterialsStore();
 const assignmentsStore = useAssignmentsStore();
+const membersStore = useCourseMembersStore();
 
 // Состояния страницы
 const activeTab = ref<CourseTabId>('feed');
@@ -72,11 +74,12 @@ const courseId = computed(() => {
   return typeof idParam === 'string' ? parseInt(idParam, 10) : Number(idParam);
 });
 
-// Проверка: является ли текущий пользователь автором курса или преподавателем
+// Проверка: является ли текущий пользователь создателем этого курса
 const isCourseTeacher = computed(() => {
   if (!authStore.isTeacher) return false;
-  if (!course.value) return true;
-  return course.value.teacher_id === authStore.user?.id || authStore.isTeacher;
+  if (!course.value) return false;
+  if (course.value.id < 0) return true;
+  return course.value.teacher_id === authStore.user?.id;
 });
 
 /**
@@ -84,6 +87,11 @@ const isCourseTeacher = computed(() => {
  */
 async function loadCourseData() {
   const id = courseId.value;
+  course.value = null;
+  materialsStore.resetMaterials();
+  assignmentsStore.resetAssignments();
+  membersStore.resetMembers();
+
   if (!id || isNaN(id)) {
     courseError.value = 'Некорректный идентификатор курса';
     loadingCourse.value = false;
@@ -94,26 +102,34 @@ async function loadCourseData() {
   courseError.value = null;
 
   try {
-    // 1. Поиск курса в кэше Pinia store
-    let foundCourse = coursesStore.courses.find((c) => c.id === id);
+    // 1. Для реальных курсов (id > 0) проверяем доступ на сервере; при оффлайне берем кэш
+    let foundCourse: ICourseWithDetails | undefined;
+
+    if (id > 0) {
+      try {
+        foundCourse = await coursesService.getCourseById(id);
+      } catch (err: any) {
+        if (err?.status === 403 || err?.status === 404 || err?.status === 401) {
+          courseError.value = err.message || 'Курс не найден или у вас нет к нему доступа';
+          return;
+        }
+        console.warn('Could not fetch course by id from API (trying cache):', err.message);
+      }
+    }
 
     if (!foundCourse) {
-      if (coursesStore.courses.length === 0) {
+      foundCourse = coursesStore.courses.find((c) => c.id === id);
+      if (!foundCourse && coursesStore.courses.length === 0) {
         await coursesStore.fetchCourses();
         foundCourse = coursesStore.courses.find((c) => c.id === id);
       }
     }
 
-    // 2. Если в кэше не найден, пробуем загрузить с API
-    if (!foundCourse) {
-      try {
-        foundCourse = await coursesService.getCourseById(id);
-      } catch (err: any) {
-        console.warn('Could not fetch course by id from API:', err.message);
-      }
-    }
-
     if (foundCourse) {
+      const cachedCourse = coursesStore.courses.find((c) => c.id === id);
+      if (!foundCourse.gradient_class && cachedCourse?.gradient_class) {
+        foundCourse.gradient_class = cachedCourse.gradient_class;
+      }
       course.value = foundCourse;
       document.title = `${foundCourse.title} — Класс`;
     } else {
@@ -161,6 +177,13 @@ onMounted(() => {
 
 watch(
   () => route.params.id,
+  () => {
+    loadCourseData();
+  }
+);
+
+watch(
+  () => authStore.currentRole,
   () => {
     loadCourseData();
   }

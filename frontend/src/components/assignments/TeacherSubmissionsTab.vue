@@ -151,11 +151,9 @@ async function loadSubmissions() {
   try {
     try {
       const resp = await assignmentsService.getAssignmentSubmissions(props.assignment.id);
-      if (resp && resp.submissions && resp.submissions.length > 0) {
-        submissions.value = resp.submissions;
-      } else {
-        submissions.value = loadLocalOrDefaultSubmissions();
-      }
+      const list = Array.isArray(resp?.submissions) ? resp.submissions : [];
+      submissions.value = list;
+      saveSubmissionsLocal(list);
     } catch {
       submissions.value = loadLocalOrDefaultSubmissions();
     }
@@ -174,14 +172,17 @@ function loadLocalOrDefaultSubmissions(): ISubmissionDetails[] {
     const raw = localStorage.getItem(STORAGE_KEY.value);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch (e) {
     console.warn('Failed to parse cached submissions:', e);
   }
-  const def = getDemoSubmissions();
-  saveSubmissionsLocal(def);
-  return def;
+  if (props.assignment.id < 0) {
+    const def = getDemoSubmissions();
+    saveSubmissionsLocal(def);
+    return def;
+  }
+  return [];
 }
 
 function saveSubmissionsLocal(data: ISubmissionDetails[]) {

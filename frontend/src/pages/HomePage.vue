@@ -6,7 +6,7 @@
                и панель уведомлений о приглашениях в курсы
    ================================================================ */
 
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useCoursesStore } from '@/stores/courses';
@@ -42,20 +42,39 @@ function showToast(msg: string, type: 'success' | 'info' = 'success') {
   }, 3000);
 }
 
-// Загрузка данных при монтировании
-onMounted(async () => {
+async function refreshHomeData() {
   await coursesStore.fetchCourses();
   if (authStore.isStudent) {
     await invitationsStore.fetchInvitations();
   }
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible' && authStore.isStudent) {
+    invitationsStore.fetchInvitations();
+  }
+}
+
+// Загрузка данных при монтировании
+onMounted(async () => {
+  await refreshHomeData();
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 });
 
-// Отслеживание смены роли для подгрузки приглашений
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
+});
+
+// Отслеживание смены роли: перезагружаем список курсов и приглашений под новую роль
 watch(
   () => authStore.currentRole,
   async (newRole) => {
+    activeSubjectFilter.value = 'all';
+    await coursesStore.fetchCourses();
     if (newRole === 'student') {
       await invitationsStore.fetchInvitations();
+    } else {
+      invitationsStore.resetInvitations();
     }
   }
 );
@@ -194,13 +213,13 @@ function getTeacherInitials(name?: string): string {
       </div>
 
       <div class="page-actions">
-        <!-- Кнопка обновления курсов -->
+        <!-- Кнопка обновления курсов и приглашений -->
         <button
           id="btn-refresh-courses"
           class="btn-icon-action"
-          @click="coursesStore.fetchCourses"
-          :disabled="coursesStore.loading"
-          title="Обновить список курсов"
+          @click="refreshHomeData"
+          :disabled="coursesStore.loading || invitationsStore.loading"
+          title="Обновить список курсов и приглашений"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -405,6 +424,7 @@ function getTeacherInitials(name?: string): string {
         v-for="course in displayCourses"
         :key="course.id"
         class="course-card"
+        :class="{ 'course-card--menu-open': activeDropdownId === course.id }"
         @click="navigateToCourse(course.id)"
       >
         <!-- Шапка карточки курса с ярким градиентом -->
@@ -894,6 +914,10 @@ function getTeacherInitials(name?: string): string {
   border-color: var(--color-border-hover);
 }
 
+.course-card--menu-open {
+  z-index: 30;
+}
+
 /* Шапка карточки */
 .course-card-header {
   padding: 20px;
@@ -905,12 +929,14 @@ function getTeacherInitials(name?: string): string {
   position: relative;
   border-top-left-radius: var(--radius-2xl);
   border-top-right-radius: var(--radius-2xl);
-  overflow: hidden;
 }
 
 .header-pattern-decor {
   position: absolute;
   inset: 0;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  overflow: hidden;
   background-image: radial-gradient(rgba(255, 255, 255, 0.15) 1.5px, transparent 1.5px);
   background-size: 14px 14px;
   opacity: 0.6;
@@ -922,7 +948,7 @@ function getTeacherInitials(name?: string): string {
   justify-content: space-between;
   align-items: center;
   position: relative;
-  z-index: 2;
+  z-index: 20;
 }
 
 .course-subject {

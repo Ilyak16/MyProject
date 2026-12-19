@@ -6,6 +6,8 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { invitationsService } from '@/api/invitations.service';
+import { useAuthStore } from './auth';
+import { addJoinedMemberToStorage } from './courseMembers';
 import { useCoursesStore } from './courses';
 import type { ICourseWithDetails, IInvitation } from '@/types';
 
@@ -13,7 +15,7 @@ import type { ICourseWithDetails, IInvitation } from '@/types';
 const INITIAL_DEMO_INVITATIONS: IInvitation[] = [
   {
     invitation_id: 101,
-    course_id: 1,
+    course_id: -1,
     status: 'invited',
     invited_at: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
     course_title: 'Веб-разработка на Vue 3 и TypeScript',
@@ -25,7 +27,7 @@ const INITIAL_DEMO_INVITATIONS: IInvitation[] = [
   },
   {
     invitation_id: 102,
-    course_id: 2,
+    course_id: -2,
     status: 'invited',
     invited_at: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(),
     course_title: 'Базы данных и SQL',
@@ -86,14 +88,9 @@ export const useInvitationsStore = defineStore('invitations', () => {
       const data = await invitationsService.getInvitations();
       isServerOffline.value = false;
 
-      if (data && Array.isArray(data) && data.length > 0) {
-        invitations.value = data;
-        _saveToStorage(data);
-      } else {
-        // Если база пуста или пользователь только вошел, загружаем из кэша
-        const cached = _loadFromStorage();
-        invitations.value = cached;
-      }
+      const list = Array.isArray(data) ? data : [];
+      invitations.value = list;
+      _saveToStorage(list);
     } catch (err: any) {
       console.info('Backend unreachable, using offline cached invitations:', err.message);
       isServerOffline.value = true;
@@ -123,10 +120,14 @@ export const useInvitationsStore = defineStore('invitations', () => {
         // Попытка отправить запрос на сервер
         joinedCourse = await invitationsService.acceptInvitation(invitationId);
         isServerOffline.value = false;
-      } catch (serverErr) {
-        console.warn('Server accept failed, fallback local accept:', serverErr);
+      } catch (serverErr: any) {
+        if (serverErr?.status) {
+          throw serverErr;
+        }
+        console.warn('Network unreachable on accept, fallback local accept:', serverErr);
         isServerOffline.value = true;
 
+        const syncedCount = addJoinedMemberToStorage(targetInvite.course_id, useAuthStore().user);
         joinedCourse = {
           id: targetInvite.course_id,
           title: targetInvite.course_title,
@@ -137,7 +138,7 @@ export const useInvitationsStore = defineStore('invitations', () => {
           teacher_name: targetInvite.teacher_name,
           teacher_email: targetInvite.teacher_email,
           created_at: targetInvite.invited_at,
-          students_count: 1,
+          students_count: syncedCount,
           member_status: 'joined',
           gradient_class: 'header-grad--teal',
         };
@@ -188,6 +189,11 @@ export const useInvitationsStore = defineStore('invitations', () => {
     }
   }
 
+  function resetInvitations() {
+    invitations.value = [];
+    error.value = null;
+  }
+
   return {
     // State
     invitations,
@@ -201,5 +207,6 @@ export const useInvitationsStore = defineStore('invitations', () => {
     fetchInvitations,
     acceptInvitation,
     declineInvitation,
+    resetInvitations,
   };
 });

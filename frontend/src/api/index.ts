@@ -43,9 +43,11 @@ api.interceptors.response.use(
         // которую обработает компонент или store
       }
 
-      // Возвращаем серверное сообщение об ошибке
+      // Возвращаем серверное сообщение об ошибке с HTTP-статусом
       const message = data?.message || 'Произошла ошибка на сервере';
-      return Promise.reject(new Error(message));
+      const apiErr = new Error(message) as Error & { status?: number };
+      apiErr.status = status;
+      return Promise.reject(apiErr);
     }
 
     if (error.request) {

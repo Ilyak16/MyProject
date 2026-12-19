@@ -7,7 +7,7 @@
    - Поиск, фильтры и удаление заданий преподавателем
    ================================================================ */
 
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAssignmentsStore } from '@/stores/assignments';
 import type { ICourseWithDetails, IAssignmentWithDetails } from '@/types';
@@ -42,6 +42,15 @@ function toggleComments(id: number) {
 onMounted(() => {
   assignmentsStore.fetchAssignments(props.course.id);
 });
+
+watch(
+  () => props.course.id,
+  (newId) => {
+    if (newId) {
+      assignmentsStore.fetchAssignments(newId);
+    }
+  }
+);
 
 // Отфильтрованные задания
 const filteredAssignments = computed(() => {

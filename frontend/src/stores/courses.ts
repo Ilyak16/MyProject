@@ -7,6 +7,13 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { coursesService } from '@/api/courses.service';
 import { useAuthStore } from './auth';
+import {
+  addJoinedMemberToStorage,
+  getDemoJoinedMembersCount,
+  getStoredJoinedMembersCount,
+  hasStoredMembersCache,
+} from './courseMembers';
+import { ensureCleanCacheVersion } from '@/utils/cache';
 import type { ICourseWithDetails, ICreateCourseDto } from '@/types';
 
 // Доступные цветовые градиенты шапок курсов (Google Classroom Style)
@@ -23,10 +30,10 @@ export const COURSE_GRADIENTS = [
 
 export type CourseGradient = (typeof COURSE_GRADIENTS)[number];
 
-// Базовые демонстрационные курсы (отображаются, если база данных пуста или сервер оффлайн)
+// Базовые демонстрационные курсы (отрицательные ID исключают пересечение с курсами из БД)
 const INITIAL_DEMO_COURSES: ICourseWithDetails[] = [
   {
-    id: 1,
+    id: -1,
     title: 'Веб-разработка на Vue 3 и TypeScript',
     subject: 'Информатика и ИТ',
     description: 'Изучение современного стека фронтенд-разработки: Vue 3 Composition API, Pinia, Vue Router и PWA.',
@@ -35,11 +42,11 @@ const INITIAL_DEMO_COURSES: ICourseWithDetails[] = [
     teacher_email: 'ivanov@edu.local',
     join_code: 'VUE301',
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
-    students_count: 24,
+    students_count: getDemoJoinedMembersCount(-1),
     gradient_class: 'header-grad--blue',
   },
   {
-    id: 2,
+    id: -2,
     title: 'Базы данных и SQL',
     subject: 'Прикладная информатика',
     description: 'Проектирование реляционных баз данных, нормализация, транзакции и оптимизация сложных SQL-запросов.',
@@ -48,11 +55,11 @@ const INITIAL_DEMO_COURSES: ICourseWithDetails[] = [
     teacher_email: 'petrova@edu.local',
     join_code: 'SQL202',
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString(),
-    students_count: 18,
+    students_count: getDemoJoinedMembersCount(-2),
     gradient_class: 'header-grad--green',
   },
   {
-    id: 3,
+    id: -3,
     title: 'Архитектура программных систем',
     subject: 'Программная инженерия',
     description: 'Паттерны проектирования, микросервисная архитектура, SOLID принципы и проектирование масштабируемых систем.',
@@ -61,11 +68,11 @@ const INITIAL_DEMO_COURSES: ICourseWithDetails[] = [
     teacher_email: 'smirnov@edu.local',
     join_code: 'ARCH03',
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 21).toISOString(),
-    students_count: 30,
+    students_count: getDemoJoinedMembersCount(-3),
     gradient_class: 'header-grad--purple',
   },
   {
-    id: 4,
+    id: -4,
     title: 'Алгоритмы и структуры данных',
     subject: 'Компьютерные науки',
     description: 'Асимптотический анализ, графы, деревья поиска, динамическое программирование и базовые структуры.',
@@ -74,7 +81,7 @@ const INITIAL_DEMO_COURSES: ICourseWithDetails[] = [
     teacher_email: 'ivanov@edu.local',
     join_code: 'ALG404',
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString(),
-    students_count: 22,
+    students_count: getDemoJoinedMembersCount(-4),
     gradient_class: 'header-grad--amber',
   },
 ];
@@ -108,6 +115,7 @@ function getDeterministicGradient(idOrCode: number | string, index: number = 0):
 }
 
 export const useCoursesStore = defineStore('courses', () => {
+  ensureCleanCacheVersion();
   const authStore = useAuthStore();
 
   // ======= State =======
@@ -121,17 +129,33 @@ export const useCoursesStore = defineStore('courses', () => {
 
   // Хранилище локального кэша
   const STORAGE_KEY = 'lms_courses_cache';
+  const DEMO_IDS = new Set(INITIAL_DEMO_COURSES.map((c) => c.id));
+
+  function _reconcileOfflineCounts(items: ICourseWithDetails[]): ICourseWithDetails[] {
+    return items.map((c) => {
+      if (hasStoredMembersCache(c.id)) {
+        return { ...c, students_count: getStoredJoinedMembersCount(c.id) };
+      }
+      if (DEMO_IDS.has(c.id)) {
+        return { ...c, students_count: getDemoJoinedMembersCount(c.id) };
+      }
+      return { ...c, students_count: Number(c.students_count || 0) };
+    });
+  }
 
   function _loadFromStorage(): ICourseWithDetails[] {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          return _reconcileOfflineCounts(parsed);
+        }
       }
     } catch (e) {
       console.warn('Failed to parse courses cache:', e);
     }
-    return INITIAL_DEMO_COURSES;
+    return _reconcileOfflineCounts(INITIAL_DEMO_COURSES);
   }
 
   function _saveToStorage(items: ICourseWithDetails[]) {
@@ -178,20 +202,15 @@ export const useCoursesStore = defineStore('courses', () => {
       const serverCourses = await coursesService.getCourses();
       isServerOffline.value = false;
 
-      // Обогащаем курсы градиентами, если они не заданы
+      // Обогащаем курсы градиентами и приводим количество учащихся к числу
       const processed = (serverCourses || []).map((c, idx) => ({
         ...c,
+        students_count: Number(c.students_count || 0),
         gradient_class: c.gradient_class || getDeterministicGradient(c.id, idx),
       }));
 
-      // Если сервер вернул пустой список для преподавателя, проверим локальный кэш
-      if (processed.length === 0) {
-        const cached = _loadFromStorage();
-        courses.value = cached;
-      } else {
-        courses.value = processed;
-        _saveToStorage(processed);
-      }
+      courses.value = processed;
+      _saveToStorage(processed);
     } catch (err: any) {
       console.info('Backend unreachable, using offline cached courses:', err.message);
       isServerOffline.value = true;
@@ -236,9 +255,12 @@ export const useCoursesStore = defineStore('courses', () => {
           students_count: createdOnServer.students_count || 0,
         };
         isServerOffline.value = false;
-      } catch (serverErr) {
-        // Локальное создание при оффлайн режиме
-        console.warn('Server error on create, persisting locally:', serverErr);
+      } catch (serverErr: any) {
+        if (serverErr?.status) {
+          throw serverErr;
+        }
+        // Локальное создание только при реальной недоступности сети
+        console.warn('Network unreachable on create, persisting locally:', serverErr);
         isServerOffline.value = true;
 
         newCourse = {
@@ -311,23 +333,30 @@ export const useCoursesStore = defineStore('courses', () => {
         joinedCourse = await coursesService.joinByCode(code);
         isServerOffline.value = false;
       } catch (serverErr: any) {
-        // Если сервер оффлайн или не подключен, ищем курс в демо/кэше или создаем локальную запись
-        console.warn('Server error on join-by-code, checking local data:', serverErr);
+        // Реальные ошибки сервера (400/403/404/409/500) показываем пользователю, а не фейкуем курс
+        if (serverErr?.status) {
+          throw serverErr;
+        }
+        // Если сервер оффлайн (нет ответа по сети), ищем курс в кэше
+        console.warn('Network unreachable on join-by-code, checking local data:', serverErr);
         isServerOffline.value = true;
 
         const allKnown = _loadFromStorage();
         const found = allKnown.find((c) => c.join_code.toUpperCase() === code);
 
         if (found) {
+          const syncedCount = addJoinedMemberToStorage(found.id, authStore.user);
           joinedCourse = {
             ...found,
             member_status: 'joined',
-            students_count: (found.students_count || 0) + 1,
+            students_count: syncedCount,
           };
         } else {
           // Если введен произвольный валидный код
+          const newCourseId = Date.now();
+          const syncedCount = addJoinedMemberToStorage(newCourseId, authStore.user);
           joinedCourse = {
-            id: Date.now(),
+            id: newCourseId,
             title: `Курс (${code})`,
             subject: 'Учебная дисциплина',
             description: 'Вы присоединились к этому курсу по уникальному коду доступа.',
@@ -336,7 +365,7 @@ export const useCoursesStore = defineStore('courses', () => {
             teacher_name: 'Преподаватель курса',
             teacher_email: 'teacher@edu.local',
             created_at: new Date().toISOString(),
-            students_count: 1,
+            students_count: syncedCount,
             gradient_class: getDeterministicGradient(code, courses.value.length),
             member_status: 'joined',
           };
@@ -380,6 +409,20 @@ export const useCoursesStore = defineStore('courses', () => {
     searchQuery.value = query;
   }
 
+  function updateCourseStudentsCount(courseId: number, count: number) {
+    const idx = courses.value.findIndex((c) => c.id === courseId);
+    if (idx !== -1) {
+      courses.value[idx] = { ...courses.value[idx], students_count: count };
+      _saveToStorage(courses.value);
+    }
+  }
+
+  function resetCourses() {
+    courses.value = [];
+    error.value = null;
+    searchQuery.value = '';
+  }
+
   function clearSearch() {
     searchQuery.value = '';
   }
@@ -401,6 +444,8 @@ export const useCoursesStore = defineStore('courses', () => {
     createCourse,
     deleteCourse,
     joinByCode,
+    updateCourseStudentsCount,
+    resetCourses,
     openCreateModal,
     closeCreateModal,
     openJoinModal,
